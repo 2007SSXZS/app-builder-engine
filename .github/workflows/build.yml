@@ -1,0 +1,39 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: 'اسم التطبيق'
+        required: true
+        default: 'MyApp'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: جلب ملفات المشروع
+        uses: actions/checkout@v4
+
+      - name: إعداد Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: إعداد Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: منح صلاحية التشغيل لـ Gradle
+        run: chmod +x ./gradlew
+
+      - name: بناء ملف APK
+        run: ./gradlew assembleDebug
+
+      - name: رفع ملف APK للتحميل
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event.inputs.app_name }}-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          
