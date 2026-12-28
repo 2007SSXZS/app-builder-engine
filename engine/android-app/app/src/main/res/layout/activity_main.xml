@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="محرك بناء تطبيقات أندرويد"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/appName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:hint="اسم التطبيق" />
+
+        <EditText
+            android:id="@+id/packageName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="com.example.myapp"
+            android:inputType="text" />
+
+        <EditText
+            android:id="@+id/appDescription"
+            android:layout_width="match_parent"
+            android:layout_height="120dp"
+            android:gravity="top"
+            android:hint="صف التطبيق الذي تريد بناءه" />
+
+        <Spinner
+            android:id="@+id/templateSpinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" />
+
+        <Button
+            android:id="@+id/buildButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="بناء عبر GitHub Actions" />
+
+        <Button
+            android:id="@+id/previewButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="حفظ ومعاينة المواصفات" />
+
+        <Button
+            android:id="@+id/serverButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="تشغيل الخادم المحلي" />
+
+        <TextView
+            android:id="@+id/statusText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="جاهز" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="المحادثة التفاعلية"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/chatLog"
+            android:layout_width="match_parent"
+            android:layout_height="180dp"
+            android:layout_marginTop="8dp"
+            android:background="#F3F4F6"
+            android:gravity="top"
+            android:padding="12dp"
+            android:scrollbars="vertical"
+            android:text="المهندس: مرحباً. صف اسم التطبيق والغرض والحزمة والقالب الذي تريده." />
+
+        <EditText
+            android:id="@+id/chatInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="اكتب طلباً: أضف شاشة تسجيل الدخول..." />
+
+        <Button
+            android:id="@+id/chatSendButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="إرسال للمحادثة" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="محرر القالب والكود"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/codeEditor"
+            android:layout_width="match_parent"
+            android:layout_height="220dp"
+            android:layout_marginTop="8dp"
+            android:gravity="top"
+            android:hint="اكتب أو عدّل XML وكتل Java هنا"
+            android:inputType="textMultiLine"
+            android:scrollbars="vertical"
+            android:text="// قالب قابل للتخصيص\n&lt;LinearLayout ... /&gt;" />
+
+        <Button
+            android:id="@+id/applyCodeButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="حفظ تعديل الكود" />
+
+        <EditText
+            android:id="@+id/modelPath"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="مسار أو اسم نموذج ذكاء اصطناعي مخصص" />
+
+        <Button
+            android:id="@+id/importModelButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="استيراد ملف نموذج .tflite" />
+    </LinearLayout>
+</ScrollView>
