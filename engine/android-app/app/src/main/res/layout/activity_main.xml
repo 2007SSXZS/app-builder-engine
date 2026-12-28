@@ -48,7 +48,24 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="بناء عبر GitHub Actions" />
+            android:text="بناء APK" />
+
+        <EditText
+            android:id="@+id/githubToken"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="رمز GitHub مؤقت (Actions: write)"
+            android:inputType="textPassword"
+            android:importantForAutofill="no"
+            android:saveEnabled="false" />
+
+        <Button
+            android:id="@+id/installButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="تثبيت APK"
+            android:visibility="gone" />
 
         <Button
             android:id="@+id/previewButton"
@@ -104,26 +121,27 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:text="محرر القالب والكود"
+            android:text="محرر Java"
             android:textSize="20sp"
             android:textStyle="bold" />
 
         <EditText
             android:id="@+id/codeEditor"
             android:layout_width="match_parent"
-            android:layout_height="220dp"
+            android:layout_height="320dp"
             android:layout_marginTop="8dp"
             android:gravity="top"
-            android:hint="اكتب أو عدّل XML وكتل Java هنا"
+            android:hint="اكتب أو عدّل MainActivity.java"
             android:inputType="textMultiLine"
+            android:importantForAutofill="no"
             android:scrollbars="vertical"
-            android:text="// قالب قابل للتخصيص\n&lt;LinearLayout ... /&gt;" />
+            android:textIsSelectable="true" />
 
         <Button
             android:id="@+id/applyCodeButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="حفظ تعديل الكود" />
+            android:text="حفظ كود Java" />
 
         <EditText
             android:id="@+id/modelPath"
