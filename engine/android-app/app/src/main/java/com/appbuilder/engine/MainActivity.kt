@@ -4,23 +4,31 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.provider.Settings
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.Spinner
 import android.widget.TextView
+import android.graphics.Typeface
+import androidx.core.content.FileProvider
 import fi.iki.elonen.NanoHTTPD
 import org.json.JSONObject
 import java.net.NetworkInterface
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.UUID
 import android.text.method.ScrollingMovementMethod
-import android.content.Context
 import android.provider.OpenableColumns
 import java.io.FileOutputStream
+import java.io.File
+import java.util.zip.ZipInputStream
 
 class MainActivity : Activity() {
     private var server: EngineServer? = null
     private val modelImportRequest = 7101
+    private val sourceLimit = 30_000
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,8 +42,9 @@ class MainActivity : Activity() {
         val chatLog = findViewById<TextView>(R.id.chatLog)
         val chatInput = findViewById<EditText>(R.id.chatInput)
         val codeEditor = findViewById<EditText>(R.id.codeEditor)
-        val modelPath = findViewById<EditText>(R.id.modelPath)
+        val githubToken = findViewById<EditText>(R.id.githubToken)
         chatLog.movementMethod = ScrollingMovementMethod()
+        codeEditor.typeface = Typeface.MONOSPACE
         val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
             listOf(
                 "auto", "welcome", "tasks", "appointments", "budget", "calculator", "contacts",
@@ -46,6 +55,16 @@ class MainActivity : Activity() {
         template.adapter = adapter
         appName.setText("تطبيقي")
         packageName.setText("com.example.myapp")
+        val sourceFile = File(filesDir, "MainActivity.java")
+        codeEditor.setText(
+            if (sourceFile.isFile) sourceFile.readText(Charsets.UTF_8)
+            else starterActivity(packageName.text.toString())
+        )
+        val installButton = findViewById<Button>(R.id.installButton)
+        installButton.visibility =
+            if (File(filesDir, "builds/app-debug.apk").isFile) android.view.View.VISIBLE
+            else android.view.View.GONE
+        installButton.setOnClickListener { installBuiltApk() }
 
         findViewById<Button>(R.id.chatSendButton).setOnClickListener {
             val message = chatInput.text.toString().trim()
@@ -70,13 +89,12 @@ class MainActivity : Activity() {
 
         findViewById<Button>(R.id.applyCodeButton).setOnClickListener {
             val source = codeEditor.text.toString()
-            if (source.length > 100_000) {
-                status.text = "الكود طويل جداً؛ الحد الأقصى 100 ألف حرف"
+            if (source.length > sourceLimit || source.toByteArray(Charsets.UTF_8).size > 45_000) {
+                status.text = "الكود طويل جداً؛ الحد الأقصى $sourceLimit حرفاً و45 كيلوبايت"
                 return@setOnClickListener
             }
-            val file = java.io.File(filesDir, "custom-template.txt")
-            file.writeText(source, Charsets.UTF_8)
-            status.text = "تم حفظ تعديل الكود في custom-template.txt"
+            sourceFile.writeText(source, Charsets.UTF_8)
+            status.text = "تم حفظ MainActivity.java على هذا الجهاز"
         }
 
         findViewById<Button>(R.id.importModelButton).setOnClickListener {
@@ -100,7 +118,8 @@ class MainActivity : Activity() {
             status.text = "تم حفظ المواصفات في: ${file.absolutePath}"
         }
 
-        findViewById<Button>(R.id.buildButton).setOnClickListener {
+        val buildButton = findViewById<Button>(R.id.buildButton)
+        buildButton.setOnClickListener {
             val spec = buildSpec(appName.text.toString(), packageName.text.toString(),
                 description.text.toString(), template.selectedItem.toString())
             val error = validateSpec(spec)
@@ -108,10 +127,43 @@ class MainActivity : Activity() {
                 status.text = error
                 return@setOnClickListener
             }
-            val file = java.io.File(filesDir, "app-spec.json")
-            file.writeText(spec.toString(2), Charsets.UTF_8)
-            startActivity(Intent(Intent.ACTION_VIEW,
-                Uri.parse("https://github.com/2007SSXZS/app-builder-engine/actions/workflows/build.yml")))
+            val source = codeEditor.text.toString()
+            val sourceBytes = source.toByteArray(Charsets.UTF_8)
+            val token = githubToken.text.toString().trim()
+            val packageDeclaration = Regex("""(?m)^\s*package\s+([\w.]+)\s*;""")
+                .find(source)?.groupValues?.getOrNull(1)
+            if (source.isBlank() || source.length > sourceLimit || sourceBytes.size > 45_000) {
+                status.text = "اكتب كود Java صالحاً (حتى $sourceLimit حرفاً و45 كيلوبايت) قبل البناء"
+                return@setOnClickListener
+            }
+            if (packageDeclaration != packageName.text.toString().trim()) {
+                status.text = "يجب أن يطابق تعريف package في Java معرّف الحزمة أعلاه"
+                return@setOnClickListener
+            }
+            if (token.isBlank()) {
+                status.text = "أدخل رمز GitHub مؤقتاً بصلاحية Actions: write"
+                return@setOnClickListener
+            }
+            sourceFile.writeText(source, Charsets.UTF_8)
+            File(filesDir, "app-spec.json").writeText(spec.toString(2), Charsets.UTF_8)
+            githubToken.text.clear()
+            buildButton.isEnabled = false
+            status.text = "جارٍ بدء البناء على GitHub Actions..."
+            Thread {
+                try {
+                    buildAndDownloadApk(spec, source, token) { message ->
+                        runOnUiThread { status.text = message }
+                    }
+                    runOnUiThread {
+                        installButton.visibility = android.view.View.VISIBLE
+                        status.text = "اكتمل البناء. APK جاهز؛ اضغط «تثبيت APK» للمتابعة."
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread { status.text = error.message ?: "تعذر بناء APK" }
+                } finally {
+                    runOnUiThread { buildButton.isEnabled = true }
+                }
+            }.start()
         }
 
         findViewById<Button>(R.id.serverButton).setOnClickListener {
@@ -161,6 +213,232 @@ class MainActivity : Activity() {
             if (nameIndex >= 0 && cursor.moveToFirst()) name = cursor.getString(nameIndex)
         }
         return name
+    }
+
+    private fun starterActivity(packageName: String): String = """
+        package $packageName;
+
+        import android.app.Activity;
+        import android.os.Bundle;
+        import android.widget.TextView;
+
+        public class MainActivity extends Activity {
+            @Override
+            protected void onCreate(Bundle savedInstanceState) {
+                super.onCreate(savedInstanceState);
+                TextView greeting = new TextView(this);
+                greeting.setText("مرحباً من تطبيقي");
+                greeting.setTextSize(24);
+                setContentView(greeting);
+            }
+        }
+    """.trimIndent()
+
+    private fun buildAndDownloadApk(
+        spec: JSONObject,
+        source: String,
+        token: String,
+        report: (String) -> Unit
+    ) {
+        val buildId = UUID.randomUUID().toString()
+        val sourceBase64 = android.util.Base64.encodeToString(
+            source.toByteArray(Charsets.UTF_8),
+            android.util.Base64.NO_WRAP
+        )
+        val inputs = JSONObject()
+            .put("app_name", spec.getString("appName"))
+            .put("package_name", spec.getString("packageName"))
+            .put("app_description", spec.getString("description"))
+            .put("app_template", spec.getString("template"))
+            .put("activity_source_b64", sourceBase64)
+            .put("build_id", buildId)
+        githubRequest(
+            "POST",
+            "https://api.github.com/repos/2007SSXZS/app-builder-engine/actions/workflows/build.yml/dispatches",
+            token,
+            JSONObject().put("ref", "main").put("inputs", inputs)
+        )
+
+        report("تم إرسال البناء؛ انتظر اكتماله...")
+        val runUrl = "https://github.com/2007SSXZS/app-builder-engine/actions"
+        var run: JSONObject? = null
+        var attempts = 0
+        while (attempts < 180) {
+            Thread.sleep(5_000)
+            val runs = githubRequest(
+                "GET",
+                "https://api.github.com/repos/2007SSXZS/app-builder-engine/actions/workflows/build.yml/runs?event=workflow_dispatch&branch=main&per_page=20",
+                token
+            ).getJSONArray("workflow_runs")
+            for (index in 0 until runs.length()) {
+                val candidate = runs.getJSONObject(index)
+                if (candidate.optString("display_title") == "Build APK $buildId") {
+                    run = candidate
+                    break
+                }
+            }
+            val current = run
+            if (current != null) {
+                if (current.optString("status") == "completed") {
+                    if (current.optString("conclusion") != "success") {
+                        throw IllegalStateException(
+                            "فشل بناء APK. تفاصيل التشغيل: ${current.optString("html_url", runUrl)}"
+                        )
+                    }
+                    break
+                }
+                report("البناء قيد التنفيذ...")
+            }
+            attempts++
+        }
+        val completedRun = run ?: throw IllegalStateException("انتهت مهلة انتظار البناء. راجع: $runUrl")
+        if (completedRun.optString("status") != "completed" ||
+            completedRun.optString("conclusion") != "success") {
+            throw IllegalStateException("انتهت مهلة البناء. راجع: ${completedRun.optString("html_url", runUrl)}")
+        }
+        report("نجح البناء؛ جارٍ تنزيل APK...")
+        downloadApk(completedRun.getLong("id"), token)
+    }
+
+    private fun githubRequest(
+        method: String,
+        address: String,
+        token: String,
+        body: JSONObject? = null
+    ): JSONObject {
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 20_000
+            readTimeout = 40_000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+        }
+        try {
+            if (body != null) {
+                connection.outputStream.use {
+                    it.write(body.toString().toByteArray(Charsets.UTF_8))
+                }
+            }
+            val code = connection.responseCode
+            if (method == "POST" && code == HttpURLConnection.HTTP_NO_CONTENT) {
+                return JSONObject()
+            }
+            val response = (if (code in 200..299) connection.inputStream
+                else connection.errorStream)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                throw IllegalStateException(
+                    if (response.isBlank()) "فشل طلب GitHub (HTTP $code)"
+                    else "رفض GitHub الطلب (HTTP $code): ${response.take(240)}"
+                )
+            }
+            return JSONObject(response)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun downloadApk(runId: Long, token: String) {
+        val artifacts = githubRequest(
+            "GET",
+            "https://api.github.com/repos/2007SSXZS/app-builder-engine/actions/runs/$runId/artifacts?per_page=100",
+            token
+        ).getJSONArray("artifacts")
+        val artifact = (0 until artifacts.length())
+            .map { artifacts.getJSONObject(it) }
+            .firstOrNull { it.optString("name") == "android-app-output" && !it.optBoolean("expired") }
+            ?: throw IllegalStateException("نجح البناء لكن لم يُعثر على ملف APK ضمن الأثر")
+
+        val connection = (URL(
+            "https://api.github.com/repos/2007SSXZS/app-builder-engine/actions/artifacts/${artifact.getLong("id")}/zip"
+        ).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20_000
+            readTimeout = 60_000
+            instanceFollowRedirects = false
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+        }
+        val downloadUrl = try {
+            if (connection.responseCode !in listOf(301, 302, 303, 307, 308)) {
+                throw IllegalStateException("تعذر تنزيل أثر APK (HTTP ${connection.responseCode})")
+            }
+            connection.getHeaderField("Location")
+                ?: throw IllegalStateException("لم يُرجع GitHub رابط تنزيل APK")
+        } finally {
+            connection.disconnect()
+        }
+
+        val destination = File(filesDir, "builds/app-debug.apk")
+        destination.parentFile?.mkdirs()
+        val temporary = File(destination.parentFile, "app-debug.apk.tmp")
+        try {
+            val download = URL(downloadUrl).openConnection().apply {
+                connectTimeout = 20_000
+                readTimeout = 120_000
+            }
+            ZipInputStream(download.getInputStream()).use { zip ->
+                var found = false
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (!entry.isDirectory && entry.name.substringAfterLast('/') == "app-debug.apk") {
+                        FileOutputStream(temporary).use { output ->
+                            val buffer = ByteArray(16 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val count = zip.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                if (total > 200L * 1024 * 1024) {
+                                    throw IllegalStateException("حجم APK يتجاوز الحد المسموح")
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                        found = true
+                        break
+                    }
+                    zip.closeEntry()
+                    entry = zip.nextEntry
+                }
+                if (!found) throw IllegalStateException("لم يتضمن الأثر ملف app-debug.apk")
+            }
+            if (destination.exists() && !destination.delete()) {
+                throw IllegalStateException("تعذر استبدال ملف APK السابق")
+            }
+            if (!temporary.renameTo(destination)) {
+                throw IllegalStateException("تعذر حفظ ملف APK على الجهاز")
+            }
+        } finally {
+            temporary.delete()
+        }
+    }
+
+    private fun installBuiltApk() {
+        val apk = File(filesDir, "builds/app-debug.apk")
+        if (!apk.isFile) {
+            findViewById<TextView>(R.id.statusText).text = "ابنِ APK أولاً"
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !packageManager.canRequestPackageInstalls()) {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            )
+            findViewById<TextView>(R.id.statusText).text =
+                "اسمح لهذا التطبيق بتثبيت التطبيقات، ثم اضغط «تثبيت APK» مرة أخرى."
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+        startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        )
     }
 
     private fun handleChatMessage(
@@ -219,14 +497,7 @@ class MainActivity : Activity() {
         if (missing.isNotEmpty()) {
             return "أحتاج إلى ${missing.joinToString(" و")}، ثم سأجهز المواصفات."
         }
-        if (normalized.contains("كود") || normalized.contains("عدل") || normalized.contains("غيّر")) {
-            val file = java.io.File(filesDir, "custom-template.txt")
-            file.writeText(
-                findViewById<EditText>(R.id.codeEditor).text.toString(),
-                Charsets.UTF_8
-            )
-        }
-        return "تمت تحديث المواصفات للقالب «${template.selectedItem}»: ${appName.text}, واعتمدت الحزمة ${packageName.text}. يمكنك حفظها أو البناء عبر GitHub Actions."
+        return "تمت تحديث المواصفات للقالب «${template.selectedItem}»: ${appName.text}, واعتمدت الحزمة ${packageName.text}. احفظ كود Java ثم أدخل رمز GitHub المؤقت للبناء."
     }
 
     private fun buildSpec(appName: String, packageName: String,

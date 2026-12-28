@@ -1,4 +1,5 @@
 name: Build Android APK
+run-name: Build APK ${{ inputs.build_id }}
 
 on:
   workflow_dispatch:
@@ -44,6 +45,14 @@ on:
           - support
           - travel
           - quiz
+      activity_source_b64:
+        description: 'مصدر MainActivity.java بترميز Base64'
+        required: false
+        default: ''
+      build_id:
+        description: 'معرّف البناء'
+        required: false
+        default: manual
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -78,6 +87,7 @@ jobs:
           PACKAGE_NAME: ${{ inputs.package_name }}
           APP_DESCRIPTION: ${{ inputs.app_description }}
           APP_TEMPLATE: ${{ inputs.app_template }}
+          ACTIVITY_SOURCE_B64: ${{ inputs.activity_source_b64 }}
         run: |
           set -e
           cat <<EOF > settings.gradle
@@ -93,12 +103,33 @@ jobs:
           org.gradle.jvmargs=-Xmx2048m
           android.useAndroidX=true
           EOF
+          ACTIVITY_ARGS=()
+          if [ -n "$ACTIVITY_SOURCE_B64" ]; then
+            python3 - <<'PY'
+          import base64
+          import os
+          from pathlib import Path
+
+          encoded = os.environ["ACTIVITY_SOURCE_B64"]
+          if len(encoded) > 60000:
+              raise SystemExit("Java source exceeds the build input limit")
+          try:
+              source = base64.b64decode(encoded, validate=True)
+          except ValueError as error:
+              raise SystemExit("Java source input is not valid Base64") from error
+          if len(source) > 45000:
+              raise SystemExit("Java source exceeds the 45 KB limit")
+          Path("custom-MainActivity.java").write_bytes(source)
+          PY
+            ACTIVITY_ARGS=(--activity-file custom-MainActivity.java)
+          fi
           python3 scripts/generate_android_app.py \
             --app-name "$APP_NAME" \
             --package-name "$PACKAGE_NAME" \
             --description "$APP_DESCRIPTION" \
             --template "$APP_TEMPLATE" \
-            --output app
+            --output app \
+            "${ACTIVITY_ARGS[@]}"
           if ! command -v gradle >/dev/null 2>&1; then
             sudo apt-get update && sudo apt-get install -y gradle
           fi
